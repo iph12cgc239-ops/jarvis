@@ -1,0 +1,229 @@
+name: Build Jarvis
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Write project
+        run: |
+          mkdir -p app/src/main/java/com/me/jarvis
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+            namespace 'com.me.jarvis'
+            compileSdk 34
+            defaultConfig { applicationId 'com.me.jarvis'; minSdk 26; targetSdk 34; versionCode 1; versionName '1.0' }
+          }
+          tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
+            <queries>
+              <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+              <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
+              <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH"/></intent>
+            </queries>
+            <application android:label="أطلس جارفس" android:theme="@android:style/Theme.Material.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/me/jarvis/MainActivity.java <<'EOF'
+          package com.me.jarvis;
+
+          import android.app.Activity;
+          import android.content.*;
+          import android.content.pm.ResolveInfo;
+          import android.hardware.camera2.*;
+          import android.media.AudioManager;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.provider.AlarmClock;
+          import android.speech.RecognizerIntent;
+          import android.speech.tts.TextToSpeech;
+          import android.widget.*;
+          import java.util.*;
+          import java.util.regex.*;
+
+          public class MainActivity extends Activity {
+            TextView log; EditText input; TextToSpeech tts;
+
+            protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              LinearLayout root = new LinearLayout(this);
+              root.setOrientation(LinearLayout.VERTICAL);
+              root.setPadding(32, 64, 32, 32);
+              log = new TextView(this); log.setTextSize(18);
+              ScrollView scroll = new ScrollView(this); scroll.addView(log);
+              root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+              input = new EditText(this); input.setHint("اكتب أمرك...");
+              root.addView(input);
+              Button send = new Button(this); send.setText("إرسال");
+              send.setOnClickListener(v -> { run(input.getText().toString()); input.setText(""); });
+              root.addView(send);
+              Button mic = new Button(this); mic.setText("🎤 احچي");
+              mic.setOnClickListener(v -> listen());
+              root.addView(mic);
+              setContentView(root);
+              tts = new TextToSpeech(this, s -> {
+                if (s != TextToSpeech.SUCCESS) return;
+                tts.setLanguage(new Locale("ar"));
+                tts.setPitch(0.75f);
+                tts.setSpeechRate(0.95f);
+                say("أهلاً سيدي، جارفس بالخدمة");
+              });
+            }
+
+            void listen() {
+              Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+              i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+              i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-IQ");
+              try { startActivityForResult(i, 1); } catch (Exception e) { say("خدمة التعرف على الصوت غير موجودة"); }
+            }
+
+            protected void onActivityResult(int req, int res, Intent data) {
+              if (req == 1 && res == RESULT_OK && data != null)
+                run(data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).get(0));
+            }
+
+            void say(String s) {
+              log.append("جارفس: " + s + "\n\n");
+              tts.speak(s, TextToSpeech.QUEUE_FLUSH, null, "j");
+            }
+
+            boolean has(String c, String... words) {
+              for (String w : words) if (c.contains(w)) return true;
+              return false;
+            }
+
+            void run(String raw) {
+              if (raw.trim().isEmpty()) return;
+              log.append("أنت: " + raw + "\n");
+              String c = raw.trim().toLowerCase().replace('أ','ا').replace('إ','ا').replace('آ','ا').replace('ة','ه');
+              for (int d = 0; d < 10; d++) c = c.replace((char)('٠' + d), (char)('0' + d));
+              SharedPreferences p = getSharedPreferences("j", 0);
+              String tasks = p.getString("tasks", "");
+              try {
+                Matcher num = Pattern.compile("\\d+").matcher(c.replaceAll("(\\d)[,٬](?=\\d{3})", "$1"));
+                long amt = num.find() ? Long.parseLong(num.group()) : 0;
+                if (has(c, "الف", "الاف")) amt = (amt == 0 ? 1 : amt) * 1000;
+                boolean got = has(c, "استلمت", "راتب", "اجاني", "دخلت", "حصلت");
+                long bal = p.getLong("bal", 0), spent = p.getLong("spent", 0);
+                String money = p.getString("money", "");
+                if (!has(c, "مهم", "منبه") && amt > 0 && (got || has(c, "صرفت", "دفعت", "اشتريت", "انطيت"))) {
+                  String when = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date());
+                  p.edit().putLong("bal", got ? bal + amt : bal - amt).putLong("spent", got ? spent : spent + amt)
+                    .putString("money", money + when + " | " + (got ? "+" : "-") + amt + " | " + raw + "\n").apply();
+                  say("سجلت " + amt + " دينار");
+                } else if (has(c, "الباقي", "رصيدي")) {
+                  say("الباقي " + bal + " دينار");
+                } else if (has(c, "شكد صرفت", "كم صرفت")) {
+                  say("مجموع صرفك " + spent + " دينار");
+                } else if (has(c, "مصاريفي", "السجل")) {
+                  say(money.isEmpty() ? "ما مسجل شي" : money);
+                } else if (has(c, "يومي")) {
+                  String daily = p.getString("daily", "");
+                  if (has(c, "ضيف", "اضف")) {
+                    p.edit().putString("daily", daily + "- " + raw.replaceFirst("^\\S+\\s*(مهمة|مهمه)?\\s*(يومية|يوميه)?\\s*", "") + "\n").apply();
+                    say("ضفتها للمهام اليومية");
+                  } else if (has(c, "امسح", "احذف")) {
+                    p.edit().remove("daily").apply(); say("مسحت المهام اليومية");
+                  } else say(daily.isEmpty() ? "ما عندك مهام يومية" : "مهامك اليومية:\n" + daily);
+                } else if (has(c, "ضيف", "اضف", "سجل")) {
+                  String t = raw.trim().replaceFirst("^\\S+\\s*(مهمة|مهمه)?\\s*", "");
+                  if (t.isEmpty()) { say("شنو المهمة؟"); return; }
+                  p.edit().putString("tasks", tasks + "- " + t + "\n").apply();
+                  say("تمت إضافة المهمة");
+                } else if (has(c, "امسح المهام", "احذف المهام")) {
+                  p.edit().remove("tasks").apply(); say("مسحت كل المهام");
+                } else if (has(c, "مهام", "مهامي")) {
+                  say(tasks.isEmpty() ? "ما عندك مهام" : "مهامك:\n" + tasks);
+                } else if (has(c, "فلاش", "الضوء", "الضوه")) {
+                  boolean on = !has(c, "طفي", "طفئ", "اطفي", "سد");
+                  CameraManager cm = (CameraManager) getSystemService(CAMERA_SERVICE);
+                  for (String id : cm.getCameraIdList()) {
+                    if (Boolean.TRUE.equals(cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE))) {
+                      cm.setTorchMode(id, on); break;
+                    }
+                  }
+                  say(on ? "شغلت الفلاش" : "طفيت الفلاش");
+                } else if (has(c, "الصوت")) {
+                  boolean down = has(c, "نصي", "وطي", "خفض", "قلل");
+                  AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+                  for (int k = 0; k < 3; k++)
+                    am.adjustStreamVolume(AudioManager.STREAM_MUSIC, down ? AudioManager.ADJUST_LOWER : AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI);
+                  say(down ? "خفضت الصوت" : "رفعت الصوت");
+                } else if (has(c, "منبه")) {
+                  Intent i = new Intent(AlarmClock.ACTION_SET_ALARM);
+                  Matcher m = Pattern.compile("(\\d{1,2})(?::(\\d{2}))?").matcher(c);
+                  if (m.find()) {
+                    int h = Integer.parseInt(m.group(1));
+                    if (has(c, "مساء", "بالليل", "العصر") && h < 12) h += 12;
+                    i.putExtra(AlarmClock.EXTRA_HOUR, h);
+                    i.putExtra(AlarmClock.EXTRA_MINUTES, m.group(2) == null ? 0 : Integer.parseInt(m.group(2)));
+                  }
+                  say("هذا المنبه، تأكد من الوقت");
+                  startActivity(i);
+                } else if (has(c, "اتصل", "خابر")) {
+                  String num = c.replaceAll("[^0-9+]", "");
+                  startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + num)));
+                  say("اضغط زر الاتصال للتأكيد");
+                } else if (has(c, "افتح")) {
+                  open(c.substring(c.indexOf("افتح") + 4).trim());
+                } else if (has(c, "الساعه", "الوقت")) {
+                  say("الساعة " + new java.text.SimpleDateFormat("h:mm", Locale.US).format(new Date()));
+                } else if (has(c, "مرحبا", "هلو", "السلام", "شلونك")) {
+                  say("هلا بيك سيدي، شلون أكدر أساعدك؟");
+                } else {
+                  say("بعدني ما أعرف هذا الأمر");
+                }
+              } catch (Exception e) {
+                say("ما كدرت أنفذ الأمر");
+              }
+            }
+
+            void open(String name) {
+              String[][] names = {{"واتس","whatsapp"},{"يوتيوب","youtube"},{"كامير","camera"},{"تلي","telegram"},{"فيس","facebook"},{"انستا","instagram"},{"تيك","tiktok"},{"كروم","chrome"},{"خرائط","maps"}};
+              String alt = name;
+              for (String[] n : names) if (name.contains(n[0])) alt = n[1];
+              if (name.isEmpty()) { say("شنو أفتح؟"); return; }
+              Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+              for (ResolveInfo r : getPackageManager().queryIntentActivities(q, 0)) {
+                String label = r.loadLabel(getPackageManager()).toString().toLowerCase();
+                if (label.contains(name) || label.contains(alt) || r.activityInfo.packageName.contains(alt)) {
+                  say("جاري الفتح");
+                  startActivity(getPackageManager().getLaunchIntentForPackage(r.activityInfo.packageName));
+                  return;
+                }
+              }
+              say("ما لكيت التطبيق");
+            }
+
+            protected void onDestroy() { if (tts != null) tts.shutdown(); super.onDestroy(); }
+          }
+          EOF
+      - name: Build
+        run: gradle :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
