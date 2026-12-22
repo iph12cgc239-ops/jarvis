@@ -1,0 +1,151 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JARVIS SYSTEM</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#02070c;color:#bceeff;
+ font-family:Arial,sans-serif;overflow-x:hidden;
+}
+header{
+ display:flex;justify-content:space-between;
+ padding:24px 20px;border-bottom:1px solid #123747;
+ font-size:12px;letter-spacing:2px;color:#52dfff;
+}
+main{text-align:center;padding:25px 15px}
+h1{font-size:30px;letter-spacing:9px;margin:25px 0 5px}
+.sub{font-size:10px;letter-spacing:4px;color:#3288a9}
+.hud{
+ width:260px;height:260px;margin:55px auto;
+ position:relative;border-radius:50%;
+ display:flex;align-items:center;justify-content:center;
+}
+.ring{
+ position:absolute;border-radius:50%;
+ border:1px solid #16bde9;
+ box-shadow:0 0 15px #007da9;
+}
+.r1{inset:0;border-style:dashed;animation:spin 25s linear infinite}
+.r2{inset:18px;border-width:2px;animation:spin 12s linear infinite reverse}
+.r3{inset:38px;border-color:#176b9c}
+.core{
+ width:115px;height:115px;border-radius:50%;
+ background:radial-gradient(circle,#6beaff 0%,#087ba7 18%,#031c32 65%,transparent 75%);
+ box-shadow:0 0 35px #00bfff;
+ animation:pulse 2s infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{
+ 50%{transform:scale(1.12);filter:brightness(1.5)}
+}
+.status{color:#42d9ff;font-size:12px;letter-spacing:3px}
+.line{
+ height:1px;background:linear-gradient(90deg,transparent,#087ca8,transparent);
+ margin:25px 10px;
+}
+.info{
+ display:flex;justify-content:space-around;
+ font-size:11px;color:#4a9bb8;
+}
+.panel{
+ margin:35px 5px 15px;padding:18px;
+ border:1px solid #15506a;
+ background:#06121d;
+ text-align:right;min-height:100px;
+ font-size:13px;line-height:2;
+}
+.controls{display:flex;justify-content:center;gap:12px}
+button{
+ background:#061a28;color:#5edfff;
+ border:1px solid #1688ae;padding:14px 22px;
+ border-radius:4px;font-size:13px;
+}
+button:active{background:#0b5270}
+input{
+ width:100%;margin-top:15px;padding:14px;
+ background:#071522;border:1px solid #15506a;
+ color:white;outline:none;
+}
+footer{
+ text-align:center;padding:30px;
+ color:#23556b;font-size:9px;letter-spacing:3px;
+}
+</style>
+</head>
+<body>
+<header>
+ <span>STARK INDUSTRIES</span>
+ <span id="clock">SYSTEM ONLINE</span>
+</header>
+
+<main>
+ <h1>J.A.R.V.I.S</h1>
+ <div class="sub">JUST A RATHER VERY INTELLIGENT SYSTEM</div>
+
+ <div class="hud">
+  <div class="ring r1"></div>
+  <div class="ring r2"></div>
+  <div class="ring r3"></div>
+  <div class="core"></div>
+ </div>
+
+ <div class="status">● ALL SYSTEMS READY</div>
+ <div class="line"></div>
+
+ <div class="info">
+  <span>AI CORE<br>ACTIVE</span>
+  <span>VOICE<br>READY</span>
+  <span>NETWORK<br>STANDBY</span>
+ </div>
+
+ <div class="panel" id="chat">
+  مرحباً سيدي.<br>
+  نظام JARVIS جاهز لاستقبال أوامرك.
+ </div>
+
+ <input id="message" placeholder="أدخل الأمر هنا...">
+
+ <div class="controls">
+  <button onclick="send()">SEND</button>
+  <button onclick="listen()">VOICE</button>
+ </div>
+</main>
+
+<footer>JARVIS ARTIFICIAL INTELLIGENCE SYSTEM</footer>
+
+<script>
+function updateClock(){
+ document.getElementById("clock").textContent=
+ new Date().toLocaleTimeString("en-GB");
+}
+setInterval(updateClock,1000);
+updateClock();
+
+function send(){
+ let input=document.getElementById("message");
+ let value=input.value.trim();
+ if(!value)return;
+ document.getElementById("chat").textContent=
+ "YOU: "+value+" | JARVIS: COMMAND RECEIVED. AI CONNECTION PENDING.";
+ input.value="";
+}
+
+function listen(){
+ const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!R){alert("Speech recognition unavailable");return;}
+ let r=new R();
+ r.lang="ar-IQ";
+ r.onresult=e=>{
+ document.getElementById("message").value=
+ e.results[0][0].transcript;
+ send();
+ };
+ r.start();
+}
+</script>
+</body>
+</html>
