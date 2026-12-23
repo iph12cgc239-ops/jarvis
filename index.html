@@ -118,34 +118,82 @@ footer{
 <footer>JARVIS ARTIFICIAL INTELLIGENCE SYSTEM</footer>
 
 <script>
-function updateClock(){
- document.getElementById("clock").textContent=
- new Date().toLocaleTimeString("en-GB");
+const chat = document.getElementById("chat");
+const input = document.getElementById("message");
+const clock = document.getElementById("clock");
+
+function updateClock() {
+  clock.textContent = new Date().toLocaleTimeString("ar-IQ");
 }
-setInterval(updateClock,1000);
+setInterval(updateClock, 1000);
 updateClock();
 
-function send(){
- let input=document.getElementById("message");
- let value=input.value.trim();
- if(!value)return;
- document.getElementById("chat").textContent=
- "YOU: "+value+" | JARVIS: COMMAND RECEIVED. AI CONNECTION PENDING.";
- input.value="";
+function speak(text) {
+  if (!("speechSynthesis" in window)) {
+    chat.textContent = text;
+    return;
+  }
+
+  speechSynthesis.cancel();
+
+  const voice = new SpeechSynthesisUtterance(text);
+  voice.lang = "ar-IQ";
+  voice.rate = 0.95;
+  voice.pitch = 0.85;
+  voice.volume = 1;
+
+  speechSynthesis.speak(voice);
 }
 
-function listen(){
- const R=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!R){alert("Speech recognition unavailable");return;}
- let r=new R();
- r.lang="ar-IQ";
- r.onresult=e=>{
- document.getElementById("message").value=
- e.results[0][0].transcript;
- send();
- };
- r.start();
+function send() {
+  const value = input.value.trim();
+  if (!value) return;
+
+  let answer = "أنا جاهز لمساعدتك. هذه نسخة تجريبية من JARVIS.";
+
+  if (value.includes("مرحبا") || value.includes("السلام")) {
+    answer = "أهلاً سيدي، نظام جارفيس جاهز.";
+  } else if (value.includes("اسمك")) {
+    answer = "أنا جارفيس، مساعدك الشخصي.";
+  } else if (value.includes("الوقت") || value.includes("ساعة")) {
+    answer = "الوقت الآن " + new Date().toLocaleTimeString("ar-IQ");
+  } else if (value.includes("شلونك")) {
+    answer = "أنا بحالة جيدة، جميع الأنظمة تعمل.";
+  } else if (value.includes("شكرا")) {
+    answer = "العفو سيدي، أنا بالخدمة.";
+  }
+
+  chat.textContent = "أنت: " + value + "\nJARVIS: " + answer;
+  input.value = "";
+  speak(answer);
+}
+
+function listen() {
+  const Recognition =
+    window.SpeechRecognition ||
+    window.webkitSpeechRecognition;
+
+  if (!Recognition) {
+    chat.textContent = "التعرف على الصوت غير مدعوم في هذا المتصفح.";
+    return;
+  }
+
+  const recognition = new Recognition();
+  recognition.lang = "ar-IQ";
+  recognition.interimResults = false;
+
+  chat.textContent = "JARVIS يستمع إليك...";
+
+  recognition.onresult = function(event) {
+    input.value = event.results[0][0].transcript;
+    send();
+  };
+
+  recognition.onerror = function() {
+    chat.textContent = "لم أتمكن من سماع الأمر، حاول مجدداً.";
+  };
+
+  recognition.start();
 }
 </script>
-</body>
-</html>
+
